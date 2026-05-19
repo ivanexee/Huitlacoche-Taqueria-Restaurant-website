@@ -1,0 +1,248 @@
+/* =============================================================
+   MIDNIGHT VELVET LETTERS — Global Design Tokens
+   Design Philosophy: Dark Romantic Stationery
+   Colors: deep plum-black, royal purple, rose pink, gold, ivory
+   Fonts: Playfair Display (display) · Lora (body) · Dancing Script (script)
+   ============================================================= */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-gold: var(--gold);
+  --color-rose: var(--rose);
+  --color-ivory: var(--ivory);
+}
+
+:root {
+  /* Midnight Velvet Palette */
+  --background:          oklch(0.11 0.055 300);   /* deep plum-black */
+  --foreground:          oklch(0.96 0.015 85);     /* warm ivory text */
+  --card:                oklch(0.16 0.06 300);     /* slightly lighter plum */
+  --card-foreground:     oklch(0.96 0.015 85);
+  --popover:             oklch(0.14 0.06 300);
+  --popover-foreground:  oklch(0.96 0.015 85);
+  --primary:             oklch(0.72 0.18 350);     /* rose pink */
+  --primary-foreground:  oklch(0.11 0.055 300);
+  --secondary:           oklch(0.45 0.18 300);     /* royal purple */
+  --secondary-foreground:oklch(0.96 0.015 85);
+  --muted:               oklch(0.22 0.07 300);
+  --muted-foreground:    oklch(0.70 0.08 300);
+  --accent:              oklch(0.78 0.12 85);      /* gold */
+  --accent-foreground:   oklch(0.11 0.055 300);
+  --destructive:         oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border:              oklch(0.78 0.12 85 / 25%);/* gold border, subtle */
+  --input:               oklch(0.22 0.07 300);
+  --ring:                oklch(0.72 0.18 350);
+  --radius:              0.75rem;
+
+  /* Custom tokens */
+  --gold:    oklch(0.78 0.12 85);
+  --rose:    oklch(0.72 0.18 350);
+  --ivory:   oklch(0.96 0.02 85);
+  --plum:    oklch(0.11 0.055 300);
+  --purple:  oklch(0.45 0.18 300);
+  --lavender:oklch(0.75 0.10 290);
+
+  /* Fonts */
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-body:    'Lora', Georgia, serif;
+  --font-script:  'Dancing Script', cursive;
+
+  /* Easings */
+  --ease-out:    cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dark {
+  --background:          oklch(0.11 0.055 300);
+  --foreground:          oklch(0.96 0.015 85);
+  --card:                oklch(0.16 0.06 300);
+  --card-foreground:     oklch(0.96 0.015 85);
+  --popover:             oklch(0.14 0.06 300);
+  --popover-foreground:  oklch(0.96 0.015 85);
+  --primary:             oklch(0.72 0.18 350);
+  --primary-foreground:  oklch(0.11 0.055 300);
+  --secondary:           oklch(0.45 0.18 300);
+  --secondary-foreground:oklch(0.96 0.015 85);
+  --muted:               oklch(0.22 0.07 300);
+  --muted-foreground:    oklch(0.70 0.08 300);
+  --accent:              oklch(0.78 0.12 85);
+  --accent-foreground:   oklch(0.11 0.055 300);
+  --border:              oklch(0.78 0.12 85 / 25%);
+  --input:               oklch(0.22 0.07 300);
+  --ring:                oklch(0.72 0.18 350);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    box-sizing: border-box;
+  }
+  html, body, #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  /* Force dark background on html element */
+  html {
+    background-color: oklch(0.11 0.055 300);
+  }
+  body {
+    background-color: oklch(0.11 0.055 300);
+    color: oklch(0.96 0.015 85);
+    font-family: var(--font-body);
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+@layer components {
+  .font-display  { font-family: var(--font-display); }
+  .font-script   { font-family: var(--font-script); }
+  .font-body     { font-family: var(--font-body); }
+
+  .text-gold     { color: var(--gold); }
+  .text-rose     { color: var(--rose); }
+  .text-ivory    { color: var(--ivory); }
+  .text-lavender { color: var(--lavender); }
+
+  .bg-plum       { background-color: var(--plum); }
+  .bg-purple-deep{ background-color: var(--purple); }
+
+  .border-gold   { border-color: var(--gold); }
+
+  /* Gold shimmer text */
+  .text-shimmer {
+    background: linear-gradient(
+      90deg,
+      oklch(0.78 0.12 85) 0%,
+      oklch(0.92 0.08 90) 40%,
+      oklch(0.78 0.12 85) 60%,
+      oklch(0.65 0.14 80) 100%
+    );
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .flex {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  @media (min-width: 640px) {
+    .container { padding-left: 1.5rem; padding-right: 1.5rem; }
+  }
+  @media (min-width: 1024px) {
+    .container { padding-left: 2rem; padding-right: 2rem; max-width: 1280px; }
+  }
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: oklch(0.11 0.055 300); }
+::-webkit-scrollbar-thumb { background: oklch(0.45 0.18 300); border-radius: 3px; }
+
+/* ── Keyframes ── */
+@keyframes float-down {
+  0%   { transform: translateY(-120px) rotate(var(--rot-start)) translateX(var(--drift)); opacity: 0; }
+  10%  { opacity: 1; }
+  100% { transform: translateY(calc(100vh + 120px)) rotate(var(--rot-end)) translateX(var(--drift)); opacity: 0.85; }
+}
+
+@keyframes sway {
+  0%, 100% { transform: translateX(0px); }
+  50%       { transform: translateX(var(--sway-amount, 12px)); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 20px oklch(0.78 0.12 85 / 40%), 0 0 40px oklch(0.72 0.18 350 / 20%); }
+  50%       { box-shadow: 0 0 35px oklch(0.78 0.12 85 / 70%), 0 0 70px oklch(0.72 0.18 350 / 40%); }
+}
+
+@keyframes text-pulse {
+  0%, 100% { opacity: 0.8; transform: scale(1); }
+  50%       { opacity: 1;   transform: scale(1.04); }
+}
+
+@keyframes spiral-out {
+  0%   { transform: translate(var(--sx), var(--sy)) rotate(0deg) scale(1); opacity: 1; }
+  60%  { transform: translate(calc(var(--sx) * 0.3), calc(var(--sy) * 0.3)) rotate(720deg) scale(0.4); opacity: 0.8; }
+  100% { transform: translate(0, 0) rotate(1440deg) scale(0); opacity: 0; }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(30px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes envelope-open {
+  from { transform: rotateX(0deg); }
+  to   { transform: rotateX(-180deg); }
+}
+
+@keyframes letter-rise {
+  from { transform: translateY(60px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+@keyframes shimmer-sweep {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+
+@keyframes particle-float {
+  0%   { transform: translateY(0) translateX(0) scale(1); opacity: 0.6; }
+  33%  { transform: translateY(-20px) translateX(10px) scale(1.1); opacity: 1; }
+  66%  { transform: translateY(-10px) translateX(-8px) scale(0.9); opacity: 0.7; }
+  100% { transform: translateY(0) translateX(0) scale(1); opacity: 0.6; }
+}
+
+@keyframes rose-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}
