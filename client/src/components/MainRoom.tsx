@@ -42,7 +42,7 @@ function generatePositions(): EnvelopePosition[] {
       x: Math.min(Math.max(col * cellW + jx + cellW * 0.1, 1), 91),
       y: Math.min(Math.max(row * cellH + jy + cellH * 0.05, 1), 86),
       rot: Math.sin(i * 3.7) * 16,
-      scale: 0.9 + Math.abs(Math.sin(i * 2.1)) * 0.18,
+      scale: 1.0 + Math.abs(Math.sin(i * 2.1)) * 0.22,
       zIndex: 10 + Math.floor(Math.abs(Math.sin(i * 4.2)) * 20),
       variant: i % envelopeVariants.length,
       delay: i * 55,
@@ -120,8 +120,8 @@ export function MainRoom() {
         overflowX: "hidden",
       }}
     >
-      {/* Dark overlay */}
-      <div className="absolute inset-0 pointer-events-none" style={{ background: "oklch(0.08 0.04 300 / 0.55)" }} />
+      {/* Dark overlay — lighter so envelopes are more visible */}
+      <div className="absolute inset-0 pointer-events-none" style={{ background: "oklch(0.08 0.04 300 / 0.30)" }} />
 
       {/* ── Header ── */}
       <header
@@ -135,7 +135,7 @@ export function MainRoom() {
           className="font-script text-shimmer"
           style={{ fontSize: "clamp(1.5rem, 5vw, 2.6rem)", letterSpacing: "0.02em" }}
         >
-          Letters For You
+          For when you're wanting an escape
         </h1>
 
         <p
@@ -295,8 +295,8 @@ function EnvelopeCard({ pos, state, isHovered, isVisible, isJustUnlocked, onClic
     ? `drop-shadow(0 8px 20px ${variant.border}88) drop-shadow(0 0 15px ${variant.border}44)`
     : "drop-shadow(0 4px 8px oklch(0.08 0.04 300 / 0.6))";
 
-  const envW = mode === "grid" ? 80 : 90;
-  const envH = mode === "grid" ? 60 : 68;
+  const envW = mode === "grid" ? 100 : 120;
+  const envH = mode === "grid" ? 75 : 90;
 
   return (
     <div

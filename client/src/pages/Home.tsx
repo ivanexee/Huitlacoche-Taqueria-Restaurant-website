@@ -1,25 +1,24 @@
 // ============================================================
 // MIDNIGHT VELVET LETTERS — Home Page
-// Orchestrates: IntroScene → TransitionScene → MainRoom
+// Orchestrates: IntroScene → MainRoom (transition built-in)
 // Design: Dark Romantic Stationery
 // ============================================================
 
 import React, { useState, useCallback } from "react";
 import { IntroScene } from "@/components/IntroScene";
-import { TransitionScene } from "@/components/TransitionScene";
 import { MainRoom } from "@/components/MainRoom";
 
-type AppPhase = "intro" | "transition" | "main";
+type AppPhase = "intro" | "main";
 
 export default function Home() {
-  const [phase, setPhase] = useState<AppPhase>("intro");
+  const [phase, setPhase]       = useState<AppPhase>("intro");
+  const [mainVisible, setMainVisible] = useState(false);
 
-  const handleIntroTransition = useCallback((_positions: { x: number; y: number }[]) => {
-    setPhase("transition");
-  }, []);
-
-  const handleTransitionComplete = useCallback(() => {
-    setPhase("main");
+  // IntroScene calls this after its own fade-out completes
+  const handleIntroTransition = useCallback(() => {
+    // Render MainRoom underneath, then swap
+    setMainVisible(true);
+    setTimeout(() => setPhase("main"), 50);
   }, []);
 
   return (
@@ -27,19 +26,24 @@ export default function Home() {
       className="fixed inset-0"
       style={{ background: "oklch(0.11 0.055 300)", fontFamily: "'Lora', Georgia, serif" }}
     >
-      {/* Intro — falling envelopes & roses */}
+      {/* Main room — rendered underneath during transition, fades in */}
+      {mainVisible && (
+        <div
+          className="absolute inset-0"
+          style={{
+            animation: phase === "main" ? "fade-in-up 0.9s cubic-bezier(0.23, 1, 0.32, 1) both" : "none",
+            opacity: phase === "main" ? 1 : 0,
+          }}
+        >
+          <MainRoom />
+        </div>
+      )}
+
+      {/* Intro scene — sits on top, handles its own exit */}
       {phase === "intro" && (
-        <IntroScene onTransition={handleIntroTransition} />
-      )}
-
-      {/* Transition — spiral to center */}
-      {phase === "transition" && (
-        <TransitionScene onComplete={handleTransitionComplete} />
-      )}
-
-      {/* Main room — 30 envelopes */}
-      {phase === "main" && (
-        <MainRoom />
+        <div className="absolute inset-0">
+          <IntroScene onTransition={handleIntroTransition} />
+        </div>
       )}
     </div>
   );
