@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GestureSpace — Real-Time Hand Gesture Interface</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    /* ─── Reset & Base ─────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #000;
+      overflow: hidden;
+      font-family: 'DM Sans', sans-serif;
+      color: #e0e0e0;
+    }
+
+    /* ─── Permission Screen ─────────────────────────────────────────────────── */
+    #permission-screen {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: radial-gradient(ellipse at center, #0a0f1e 0%, #000 100%);
+      z-index: 9999;
+      transition: opacity 0.6s ease;
+    }
+    #permission-screen.hidden { opacity: 0; pointer-events: none; }
+
+    .perm-icon {
+      font-size: 72px; margin-bottom: 24px;
+      color: #00FFD1;
+      filter: drop-shadow(0 0 20px #00FFD1);
+      animation: pulse-glow 2s ease-in-out infinite;
+    }
+    .perm-title {
+      font-family: 'Space Mono', monospace;
+      font-size: 22px; font-weight: 700;
+      color: #00FFD1; letter-spacing: 0.08em;
+      margin-bottom: 12px;
+    }
+    .perm-sub {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 15px; color: rgba(255,255,255,0.5);
+      margin-bottom: 32px;
+    }
+    .perm-btn {
+      font-family: 'Space Mono', monospace;
+      font-size: 13px; letter-spacing: 0.1em;
+      padding: 12px 32px;
+      background: transparent;
+      border: 1px solid #00FFD1;
+      color: #00FFD1;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    .perm-btn:hover {
+      background: rgba(0,255,209,0.1);
+      box-shadow: 0 0 20px rgba(0,255,209,0.3);
+    }
+
+    /* ─── Error Screen ──────────────────────────────────────────────────────── */
+    #error-screen {
+      position: fixed; inset: 0;
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: radial-gradient(ellipse at center, #1a0010 0%, #000 100%);
+      z-index: 9998;
+    }
+    #error-screen.visible { display: flex; }
+    .error-icon { font-size: 56px; color: #FF4D6D; margin-bottom: 20px; }
+    .error-msg {
+      font-family: 'Space Mono', monospace;
+      font-size: 14px; color: #FF4D6D;
+      text-align: center; max-width: 480px; line-height: 1.8;
+    }
+    .retry-btn {
+      margin-top: 24px;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px; padding: 10px 28px;
+      background: transparent; border: 1px solid #FF4D6D;
+      color: #FF4D6D; cursor: pointer; border-radius: 4px;
+      transition: background 0.2s;
+    }
+    .retry-btn:hover { background: rgba(255,77,109,0.1); }
+
+    /* ─── Main App Layer ────────────────────────────────────────────────────── */
+    #app {
+      position: fixed; inset: 0;
+      opacity: 0; transition: opacity 0.8s ease;
+    }
+    #app.visible { opacity: 1; }
+
+    /* Camera feed — full background, mirrored */
+    #camera-feed {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      z-index: 1;
+    }
+
+    /* Canvas overlay — same size, same mirror */
+    #overlay-canvas {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      transform: scaleX(-1);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Scene layer — objects & keyboard live here */
+    #scene-layer {
+      position: absolute; inset: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* ─── Scene Objects ──────────────────────────────────────────────────────── */
+    .scene-object {
+      position: absolute;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 12px;
+      cursor: none;
+      pointer-events: auto;
+      user-select: none;
+      transition: box-shadow 0.15s ease, transform 0.1s ease;
+      font-size: 28px;
+      backdrop-filter: blur(8px) saturate(160%);
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    .scene-object.grabbable {
+      transform: scale(1.05) !important;
+      animation: outline-pulse 0.8s ease-in-out infinite;
+    }
+    .scene-object.grabbed {
+      transition: none !important;
+      z-index: 10;
+    }
+    .scene-object.dropping {
+      animation: drop-bounce 0.3s cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+    }
+
+    @keyframes outline-pulse {
+      0%, 100% { filter: brightness(1.1); }
+      50% { filter: brightness(1.4) drop-shadow(0 0 12px currentColor); }
+    }
+    @keyframes drop-bounce {
+      0%   { transform: scale(1.05) translateY(-4px); }
+      40%  { transform: scale(0.95) translateY(6px); }
+      70%  { transform: scale(1.02) translateY(-2px); }
+      100% { transform: scale(1) translateY(0); }
+    }
+
+    /* ─── Virtual Keyboard ───────────────────────────────────────────────────── */
+    #virtual-keyboard {
+      position: absolute;
+      pointer-events: auto;
+      z-index: 20;
+      background: rgba(8, 12, 24, 0.88);
+      backdrop-filter: blur(20px) saturate(180%);
+      border: 1px solid rgba(0, 255, 209, 0.25);
+      border-radius: 12px;
+      padding: 0 0 12px 0;
+      min-width: 700px;
+      box-shadow: 0 8px 48px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,255,209,0.08);
+      display: none;
+      flex-direction: column;
+      transform-origin: center center;
+    }
+    #virtual-keyboard.spawning {
+      animation: kb-spawn 350ms cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+    #virtual-keyboard.dismissing {
+      animation: kb-dismiss 250ms ease-in forwards;
+    }
+    @keyframes kb-spawn {
+      from { transform: scale(0.5); opacity: 0; }
+      80%  { transform: scale(1.05); opacity: 1; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+    @keyframes kb-dismiss {
+      from { transform: scale(1) translateY(0); opacity: 1; }
+      to   { transform: scale(0.8) translateY(20px); opacity: 0; }
+    }
+
+    /* Drag handle */
+    #kb-handle {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px;
+      border-bottom: 1px solid rgba(0,255,209,0.12);
+      cursor: grab;
+      user-select: none;
+      border-radius: 12px 12px 0 0;
+    }
+    #kb-handle:active { cursor: grabbing; }
+    .kb-grip {
+      font-size: 16px; color: rgba(0,255,209,0.5);
+      letter-spacing: 2px;
+    }
+    .kb-title {
+      font-family: 'Space Mono', monospace;
+      font-size: 11px; color: rgba(0,255,209,0.7);
+      letter-spacing: 0.15em; flex: 1;
+    }
+    #kb-close {
+      width: 22px; height: 22px;
+      background: rgba(255,77,109,0.15);
+      border: 1px solid rgba(255,77,109,0.3);
+      border-radius: 50%;
+      color: #FF4D6D; font-size: 12px;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    #kb-close:hover { background: rgba(255,77,109,0.35); }
+
+    /* Text output display */
+    #kb-output {
+      margin: 10px 12px 8px;
+      background: rgba(0,0,0,0.4);
+      border: 1px solid rgba(0,255,209,0.2);
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-family: 'Space Mono', monospace;
+      font-size: 13px; color: #e0e0e0;
+      min-height: 36px;
+      display: flex; align-items: center;
+      word-break: break-all;
+    }
+    #kb-output-text { flex: 1; }
+    #kb-cursor {
+      display: inline-block;
+      width: 2px; height: 14px;
+      background: #00FFD1;
+      margin-left: 2px;
+      animation: blink 1s step-end infinite;
+      vertical-align: middle;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+    /* Key rows */
+    #kb-rows { padding: 0 10px; }
+    .kb-row {
+      display: flex; gap: 4px;
+      margin-bottom: 4px;
+      justify-content: center;
+    }
+    .kb-key {
+      font-family: 'Space Mono', monospace;
+      font-size: 13px; color: rgba(255,255,255,0.85);
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 6px;
+      height: 40px; min-width: 40px;
+      padding: 0 8px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+      overflow: hidden;
+      transition: background 0.1s, border-color 0.1s, color 0.1s;
+      user-select: none;
+      pointer-events: auto;
+      flex-shrink: 0;
+    }
+    .kb-key.modifier { font-size: 11px; color: rgba(255,255,255,0.6); }
+    .kb-key:hover, .kb-key.hover-active {
+      background: rgba(0,255,209,0.18);
+      border-color: #00FFD1;
+      color: #00FFD1;
+    }
+    .kb-key.key-flash {
+      background: rgba(0,255,209,0.5) !important;
+      color: #000 !important;
+    }
+    .kb-key.dwell-active { border-color: #00FFD1; }
+
+    /* Dwell radial fill overlay */
+    .dwell-fill {
+      position: absolute; inset: 0;
+      border-radius: 6px;
+      background: conic-gradient(rgba(0,255,209,0.45) var(--dwell-pct, 0%), transparent var(--dwell-pct, 0%));
+      pointer-events: none;
+    }
+    @keyframes dwell-spin {
+      from { --dwell-pct: 0%; }
+      to   { --dwell-pct: 100%; }
+    }
+
+    /* Space key */
+    .kb-key.space { flex: 1; min-width: 200px; }
+
+    /* ─── Onboarding Tooltip ─────────────────────────────────────────────────── */
+    #onboarding {
+      position: fixed;
+      bottom: 32px; left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      background: rgba(8,12,24,0.82);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(0,255,209,0.2);
+      border-radius: 10px;
+      padding: 14px 28px;
+      display: flex; gap: 32px; align-items: center;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px; letter-spacing: 0.08em;
+      color: rgba(255,255,255,0.8);
+      transition: opacity 0.6s ease;
+      pointer-events: none;
+    }
+    #onboarding.hidden { opacity: 0; }
+    .ob-item { display: flex; align-items: center; gap: 8px; }
+    .ob-icon { font-size: 18px; }
+
+    /* ─── Status HUD ─────────────────────────────────────────────────────────── */
+    #status-hud {
+      position: fixed;
+      top: 16px; left: 16px;
+      z-index: 50;
+      pointer-events: none;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      color: rgba(0,255,209,0.7);
+      line-height: 1.8;
+      letter-spacing: 0.08em;
+    }
+
+    /* ─── Loading Indicator ──────────────────────────────────────────────────── */
+    #loading-overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.85);
+      z-index: 9997;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      transition: opacity 0.5s;
+    }
+    #loading-overlay.hidden { opacity: 0; pointer-events: none; }
+    .loading-spinner {
+      width: 48px; height: 48px;
+      border: 3px solid rgba(0,255,209,0.2);
+      border-top-color: #00FFD1;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 16px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text {
+      font-family: 'Space Mono', monospace;
+      font-size: 12px; color: rgba(0,255,209,0.7);
+      letter-spacing: 0.1em;
+    }
+
+    /* ─── Animations ─────────────────────────────────────────────────────────── */
+    @keyframes pulse-glow {
+      0%,100% { filter: drop-shadow(0 0 12px #00FFD1); }
+      50% { filter: drop-shadow(0 0 28px #00FFD1) drop-shadow(0 0 48px #00FFD1); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Permission Screen -->
+  <div id="permission-screen">
+    <div class="perm-icon">📷</div>
+    <div class="perm-title">GESTURESPACE</div>
+    <div class="perm-sub">Enable your camera to begin</div>
+    <button class="perm-btn" id="start-btn">INITIALIZE CAMERA</button>
+  </div>
+
+  <!-- Error Screen -->
+  <div id="error-screen">
+    <div class="error-icon">⚠</div>
+    <div class="error-msg" id="error-msg">An error occurred.</div>
+    <button class="retry-btn" id="retry-btn">RETRY</button>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text" id="loading-text">LOADING MEDIAPIPE MODEL…</div>
+  </div>
+
+  <!-- Main App -->
+  <div id="app">
+    <video id="camera-feed" autoplay playsinline muted></video>
+    <canvas id="overlay-canvas"></canvas>
+    <div id="scene-layer">
+      <!-- Virtual keyboard injected here -->
+      <!-- Scene objects injected here -->
+    </div>
+  </div>
+
+  <!-- Onboarding Tooltip -->
+  <div id="onboarding">
+    <div class="ob-item"><span class="ob-icon">✌</span><span>DRAW A C IN THE AIR → KEYBOARD</span></div>
+    <div class="ob-item"><span class="ob-icon">🤏</span><span>PINCH TO GRAB OBJECTS</span></div>
+  </div>
+
+  <!-- Status HUD -->
+  <div id="status-hud">
+    <div id="hud-gesture">GESTURE: —</div>
+    <div id="hud-fps">FPS: —</div>
+    <div id="hud-kb">KB: OFF</div>
+  </div>
+
+  <script type="module">
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 1. CONSTANTS & CONFIG
+  // ═══════════════════════════════════════════════════════════════════════════
+  const CONFIG = {
+    VIDEO_WIDTH: 1280,
+    VIDEO_HEIGHT: 720,
+    VIDEO_FALLBACK_W: 640,
+    VIDEO_FALLBACK_H: 480,
+    NUM_HANDS: 2,
+    MIN_DETECTION_CONF: 0.6,
+    MIN_PRESENCE_CONF: 0.5,
+    MIN_TRACKING_CONF: 0.5,
+    FINGER_EXTEND_THRESHOLD: 0.08,
+    PINCH_THRESHOLD: 0.06,
+    GESTURE_CONFIRM_FRAMES: 3,
+    GESTURE_HISTORY_SIZE: 5,
+    C_HOLD_FRAMES: 8,
+    C_MAX_BUFFER: 60,
+    C_MIN_POINTS: 20,
+    C_COOLDOWN_MS: 500,
+    C_LOCKOUT_MS: 2000,
+    C_VERTICAL_CLOSE: 0.15,
+    C_RIGHTWARD_BULGE: 0.08,
+    C_ARC_UPWARD: 0.05,
+    C_MIN_PATH_LEN: 0.4,
+    GRAB_PROXIMITY_PX: 60,
+    DWELL_TIME_MS: 400,
+    DWELL_COOLDOWN_MS: 200,
+    FIST_DISMISS_MS: 1000,
+    PEACE_DISMISS_MS: 500,
+    ONBOARDING_DURATION_MS: 4000,
+    MEDIAPIPE_MODEL_URL: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+    MEDIAPIPE_CDN: 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.js',
+  };
+
+  // Landmark index constants
+  const LM = {
+    WRIST: 0,
+    THUMB_CMC: 1, THUMB_MCP: 2, THUMB_IP: 3, THUMB_TIP: 4,
+    INDEX_MCP: 5,  INDEX_PIP: 6,  INDEX_DIP: 7,  INDEX_TIP: 8,
+    MIDDLE_MCP: 9, MIDDLE_PIP: 10, MIDDLE_DIP: 11, MIDDLE_TIP: 12,
+    RING_MCP: 13,  RING_PIP: 14,  RING_DIP: 15,  RING_TIP: 16,
+    PINKY_MCP: 17, PINKY_PIP: 18, PINKY_DIP: 19, PINKY_TIP: 20,
+    PALM_CENTER: 9,
+  };
+
+  // Gesture IDs
+  const GESTURE = {
+    IDLE: 'IDLE',
+    OPEN_PALM: 'OPEN_PALM',
+    POINT: 'POINT',
+    PINCH: 'PINCH',
+    TWO_UP: 'TWO_UP',
+    FIST: 'FIST',
+    PEACE_TILT: 'PEACE_TILT',
+  };
+
+  // Skeleton connections (MediaPipe standard)
+  const HAND_CONNECTIONS = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [0,9],[9,10],[10,11],[11,12],
+    [0,13],[13,14],[14,15],[15,16],
+    [0,17],[17,18],[18,19],[19,20],
+    [5,9],[9,13],[13,17],
+  ];
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 2. GESTURE EVENT BUS
+  // ═══════════════════════════════════════════════════════════════════════════
+  class GestureEventBus {
+    constructor() { this._listeners = {}; }
+    on(event, fn) {
+      if (!this._listeners[event]) this._listeners[event] = [];
+      this._listeners[event].push(fn);
+    }
+    off(event, fn) {
+      if (!this._listeners[event]) return;
+      this._listeners[event] = this._listeners[event].filter(f => f !== fn);
+    }
+    emit(event, data) {
+      if (!this._listeners[event]) return;
+      for (const fn of this._listeners[event]) fn(data);
+    }
+    destroy() { this._listeners = {}; }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 3. HAND TRACKER
+  // ═══════════════════════════════════════════════════════════════════════════
+  class HandTracker {
+    constructor(bus) {
+      this.bus = bus;
+      this.videoEl = document.getElementById('camera-feed');
+      this.canvasEl = document.getElementById('overlay-canvas');
+      this.handsModel = null;
+      this._rafId = null;
+      this._running = false;
+      this._lastVideoTime = -1;
+    }
+
+    async init() {
+      // Load MediaPipe Tasks Vision
+      const { FilesetResolver, HandLandmarker } = await import(CONFIG.MEDIAPIPE_CDN);
+      const vision = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
+      );
+      this.handsModel = await HandLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: CONFIG.MEDIAPIPE_MODEL_URL,
+          delegate: 'GPU',
+        },
+        runningMode: 'VIDEO',
+        numHands: CONFIG.NUM_HANDS,
+        minHandDetectionConfidence: CONFIG.MIN_DETECTION_CONF,
+        minHandPresenceConfidence: CONFIG.MIN_PRESENCE_CONF,
+        minTrackingConfidence: CONFIG.MIN_TRACKING_CONF,
+      });
+    }
+
+    async startCamera() {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: CONFIG.VIDEO_WIDTH, height: CONFIG.VIDEO_HEIGHT },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: CONFIG.VIDEO_FALLBACK_W, height: CONFIG.VIDEO_FALLBACK_H },
+        });
+      }
+      this.videoEl.srcObject = stream;
+      await new Promise(resolve => { this.videoEl.onloadedmetadata = resolve; });
+      await this.videoEl.play();
+      // Resize canvas to match video
+      this.canvasEl.width = this.videoEl.videoWidth;
+      this.canvasEl.height = this.videoEl.videoHeight;
+    }
+
+    start() {
+      this._running = true;
+      this._loop();
+    }
+
+    _loop() {
+      if (!this._running) return;
+      this._rafId = requestAnimationFrame(() => this._loop());
+      try {
+        const now = Date.now();
+        if (this.videoEl.readyState < 2) return;
+        if (this.videoEl.currentTime === this._lastVideoTime) return;
+        this._lastVideoTime = this.videoEl.currentTime;
+        const result = this.handsModel.detectForVideo(this.videoEl, now);
+        this.bus.emit('landmarks', { hands: result.landmarks || [], handedness: result.handedness || [] });
+      } catch (err) {
+        console.warn('[HandTracker] Frame error:', err);
+      }
+    }
+
+    destroy() {
+      this._running = false;
+      if (this._rafId) cancelAnimationFrame(this._rafId);
+      if (this.videoEl.srcObject) {
+        this.videoEl.srcObject.getTracks().forEach(t => t.stop());
+        this.videoEl.srcObject = null;
+      }
+      if (this.handsModel) this.handsModel.close();
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 4. GESTURE ENGINE + C-SHAPE DETECTOR
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  class CShapeDetector {
+    constructor(bus) {
+      this.bus = bus;
+      this.state = 'WAITING'; // WAITING | RECORDING | ANALYZING | COMPLETE
+      this._holdCount = 0;
+      this._pathBuffer = [];
+      this._startPoint = null;
+      this._cooldownUntil = 0;
+      this._lockoutUntil = 0;
+    }
+
+    get pathBuffer() { return this._pathBuffer; }
+    get isRecording() { return this.state === 'RECORDING'; }
+
+    update(gesture, palmCenter) {
+      const now = Date.now();
+      if (now < this._lockoutUntil) return;
+
+      if (this.state === 'WAITING') {
+        if (now < this._cooldownUntil) return;
+        if (gesture === GESTURE.TWO_UP) {
+          this._holdCount++;
+          if (this._holdCount >= CONFIG.C_HOLD_FRAMES) {
+            this._startPoint = { ...palmCenter };
+            this._pathBuffer = [];
+            this.state = 'RECORDING';
+          }
+        } else {
+          this._holdCount = 0;
+        }
+      } else if (this.state === 'RECORDING') {
+        if (gesture !== GESTURE.TWO_UP) {
+          // Gesture broke — reset
+          this.state = 'WAITING';
+          this._holdCount = 0;
+          this._pathBuffer = [];
+          this._cooldownUntil = now + CONFIG.C_COOLDOWN_MS;
+          return;
+        }
+        this._pathBuffer.push({ ...palmCenter });
+        if (this._pathBuffer.length > CONFIG.C_MAX_BUFFER) {
+          this._pathBuffer.shift();
+        }
+        // Check completion signal
+        if (this._pathBuffer.length >= CONFIG.C_MIN_POINTS) {
+          const latest = this._pathBuffer[this._pathBuffer.length - 1];
+          const vertClose = Math.abs(latest.y - this._startPoint.y) < 0.12;
+          if (vertClose) {
+            this.state = 'ANALYZING';
+            this._analyze();
+          }
+        }
+      }
+    }
+
+    _analyze() {
+      const valid = this._validateCShape(this._pathBuffer);
+      if (valid) {
+        // Compute screen midpoint from path midpoint
+        const mid = this._pathBuffer[Math.floor(this._pathBuffer.length / 2)];
+        const canvas = document.getElementById('overlay-canvas');
+        const screenX = (1 - mid.x) * canvas.width;
+        const screenY = mid.y * canvas.height;
+        this.bus.emit('keyboard:spawn', { x: screenX, y: screenY });
+        this._lockoutUntil = Date.now() + CONFIG.C_LOCKOUT_MS;
+        this.state = 'COMPLETE';
+      } else {
+        this.state = 'WAITING';
+        this._holdCount = 0;
+      }
+      this._pathBuffer = [];
+      this._startPoint = null;
+      // Reset to WAITING after complete
+      if (this.state === 'COMPLETE') {
+        setTimeout(() => {
+          this.state = 'WAITING';
+          this._holdCount = 0;
+        }, CONFIG.C_LOCKOUT_MS);
+      }
+    }
+
+    _validateCShape(path) {
+      if (path.length < CONFIG.C_MIN_POINTS) return false;
+      const start = path[0];
+      const end = path[path.length - 1];
+
+      // 1. Start and end at similar heights
+      const verticalClose = Math.abs(start.y - end.y) < CONFIG.C_VERTICAL_CLOSE;
+
+      // 2. Rightward bulge (curve opens to the right)
+      const maxX = Math.max(...path.map(p => p.x));
+      const rightwardBulge = (maxX - start.x) > CONFIG.C_RIGHTWARD_BULGE && (maxX - end.x) > CONFIG.C_RIGHTWARD_BULGE;
+
+      // 3. Mid-section is above start and end
+      const midSection = path.slice(
+        Math.floor(path.length * 0.3),
+        Math.floor(path.length * 0.7)
+      );
+      const midAvgY = midSection.reduce((s, p) => s + p.y, 0) / midSection.length;
+      const arcUpward = midAvgY < start.y - CONFIG.C_ARC_UPWARD;
+
+      // 4. Enough total movement
+      let totalLen = 0;
+      for (let i = 1; i < path.length; i++) {
+        totalLen += Math.hypot(path[i].x - path[i-1].x, path[i].y - path[i-1].y);
+      }
+      const enoughMovement = totalLen > CONFIG.C_MIN_PATH_LEN;
+
+      return verticalClose && rightwardBulge && arcUpward && enoughMovement;
+    }
+
+    destroy() {}
+  }
+
+  class GestureEngine {
+    constructor(bus) {
+      this.bus = bus;
+      this.cDetector = new CShapeDetector(bus);
+      // Rolling history per hand slot
+      this._history = [[], []]; // index 0 = first hand, 1 = second
+      this._lastGestures = ['IDLE', 'IDLE'];
+      this._handleLandmarks = this._handleLandmarks.bind(this);
+      bus.on('landmarks', this._handleLandmarks);
+    }
+
+    _handleLandmarks({ hands, handedness }) {
+      const gestureEvents = [];
+      for (let i = 0; i < hands.length; i++) {
+        const lm = hands[i];
+        const raw = this._classify(lm);
+        // Rolling mode filter
+        const hist = this._history[i] || [];
+        hist.push(raw);
+        if (hist.length > CONFIG.GESTURE_HISTORY_SIZE) hist.shift();
+        this._history[i] = hist;
+        const confirmed = this._mode(hist);
+        this._lastGestures[i] = confirmed;
+
+        const palmCenter = this._palmCenter(lm);
+        const label = (handedness[i] && handedness[i][0]) ? handedness[i][0].categoryName.toLowerCase() : 'right';
+
+        gestureEvents.push({ hand: label, gesture: confirmed, landmarks: lm, palmCenter });
+
+        // Feed C-shape detector (right hand only, or first hand)
+        if (i === 0 || label === 'right') {
+          this.cDetector.update(confirmed, palmCenter);
+        }
+      }
+
+      // Clear history for absent hands
+      for (let i = hands.length; i < 2; i++) {
+        this._history[i] = [];
+        this._lastGestures[i] = GESTURE.IDLE;
+      }
+
+      this.bus.emit('gesture_frame', { gestures: gestureEvents, cPath: this.cDetector.pathBuffer, cRecording: this.cDetector.isRecording });
+    }
+
+    _classify(lm) {
+      // Pinch takes priority
+      if (this._pinchDistance(lm) < CONFIG.PINCH_THRESHOLD) return GESTURE.PINCH;
+
+      const index = this._isFingerExtended(lm, LM.INDEX_TIP, LM.INDEX_MCP);
+      const middle = this._isFingerExtended(lm, LM.MIDDLE_TIP, LM.MIDDLE_MCP);
+      const ring = this._isFingerExtended(lm, LM.RING_TIP, LM.RING_MCP);
+      const pinky = this._isFingerExtended(lm, LM.PINKY_TIP, LM.PINKY_MCP);
+      const thumb = this._isThumbExtended(lm);
+
+      const extCount = [index, middle, ring, pinky, thumb].filter(Boolean).length;
+
+      // FIST: all tips below their PIPs
+      const allFolded = [
+        lm[LM.INDEX_TIP].y > lm[LM.INDEX_PIP].y,
+        lm[LM.MIDDLE_TIP].y > lm[LM.MIDDLE_PIP].y,
+        lm[LM.RING_TIP].y > lm[LM.RING_PIP].y,
+        lm[LM.PINKY_TIP].y > lm[LM.PINKY_PIP].y,
+      ].every(Boolean);
+      if (allFolded) return GESTURE.FIST;
+
+      // OPEN_PALM: all 5 extended
+      if (extCount >= 4 && index && middle) return GESTURE.OPEN_PALM;
+
+      // TWO_UP / PEACE_TILT
+      if (index && middle && !ring && !pinky) {
+        const wristY = lm[LM.WRIST].y;
+        const indexTipY = lm[LM.INDEX_TIP].y;
+        const middleTipY = lm[LM.MIDDLE_TIP].y;
+        const tipMidY = (indexTipY + middleTipY) / 2;
+        // PEACE_TILT: midpoint between tips is below wrist
+        if (tipMidY > wristY) return GESTURE.PEACE_TILT;
+        // TWO_UP: wrist in lower half
+        if (wristY > 0.5) return GESTURE.TWO_UP;
+        // Still two up but wrist high — treat as TWO_UP for C-gesture
+        return GESTURE.TWO_UP;
+      }
+
+      // POINT: only index
+      if (index && !middle && !ring && !pinky) return GESTURE.POINT;
+
+      return GESTURE.IDLE;
+    }
+
+    _isFingerExtended(lm, tipIdx, mcpIdx, threshold = CONFIG.FINGER_EXTEND_THRESHOLD) {
+      return (lm[mcpIdx].y - lm[tipIdx].y) > threshold;
+    }
+
+    _isThumbExtended(lm) {
+      return Math.abs(lm[LM.THUMB_TIP].x - lm[LM.WRIST].x) > 0.1;
+    }
+
+    _pinchDistance(lm) {
+      return Math.hypot(
+        lm[LM.INDEX_TIP].x - lm[LM.THUMB_TIP].x,
+        lm[LM.INDEX_TIP].y - lm[LM.THUMB_TIP].y
+      );
+    }
+
+    _palmCenter(lm) {
+      return { x: lm[LM.PALM_CENTER].x, y: lm[LM.PALM_CENTER].y };
+    }
+
+    _mode(arr) {
+      if (!arr.length) return GESTURE.IDLE;
+      const freq = {};
+      let max = 0, result = GESTURE.IDLE;
+      for (const v of arr) {
+        freq[v] = (freq[v] || 0) + 1;
+        if (freq[v] > max) { max = freq[v]; result = v; }
+      }
+      return result;
+    }
+
+    destroy() {
+      this.bus.off('landmarks', this._handleLandmarks);
+      this.cDetector.destroy();
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 5. SCENE OBJECT
+  // ═══════════════════════════════════════════════════════════════════════════
+  class SceneObject {
+    constructor({ id, x, y, size, color, symbol, scene }) {
+      this.id = id;
+      this.color = color;
+      this.symbol = symbol;
+      this._grabbed = false;
+      this._offsetX = 0;
+      this._offsetY = 0;
+      this._x = x;
+      this._y = y;
+      this._size = size;
+
+      this.el = document.createElement('div');
+      this.el.className = 'scene-object';
+      this.el.style.cssText = `
+        width: ${size}px; height: ${size}px;
+        left: ${x}px; top: ${y}px;
+        background: ${this._hexToRgba(color, 0.18)};
+        box-shadow: 0 4px 24px ${this._hexToRgba(color, 0.35)}, inset 0 1px 0 rgba(255,255,255,0.12);
+        color: ${color};
+        transform: translate(0,0);
+      `;
+      this.el.textContent = symbol;
+      scene.appendChild(this.el);
+    }
+
+    _hexToRgba(hex, alpha) {
+      const r = parseInt(hex.slice(1,3),16);
+      const g = parseInt(hex.slice(3,5),16);
+      const b = parseInt(hex.slice(5,7),16);
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    get rect() { return this.el.getBoundingClientRect(); }
+    get grabbed() { return this._grabbed; }
+
+    setGrabbable(on) {
+      if (on) {
+        this.el.classList.add('grabbable');
+        this.el.style.boxShadow = `0 0 0 2px ${this.color}, 0 4px 32px ${this._hexToRgba(this.color, 0.6)}, inset 0 1px 0 rgba(255,255,255,0.12)`;
+      } else {
+        this.el.classList.remove('grabbable');
+        this.el.style.boxShadow = `0 4px 24px ${this._hexToRgba(this.color, 0.35)}, inset 0 1px 0 rgba(255,255,255,0.12)`;
+      }
+    }
+
+    grab(screenX, screenY) {
+      this._grabbed = true;
+      const rect = this.el.getBoundingClientRect();
+      this._offsetX = screenX - rect.left;
+      this._offsetY = screenY - rect.top;
+      this.el.classList.add('grabbed');
+      this.el.classList.remove('grabbable');
+      this.el.style.boxShadow = `0 12px 48px ${this._hexToRgba(this.color, 0.7)}, 0 0 0 2px ${this.color}`;
+      this.el.style.zIndex = '15';
+    }
+
+    moveTo(screenX, screenY) {
+      if (!this._grabbed) return;
+      const x = screenX - this._offsetX;
+      const y = screenY - this._offsetY;
+      this.el.style.transform = `translate(${x - this._x}px, ${y - this._y}px)`;
+    }
+
+    release() {
+      if (!this._grabbed) return;
+      this._grabbed = false;
+      this.el.classList.remove('grabbed');
+      this.el.classList.add('dropping');
+      this.el.style.zIndex = '';
+      // Persist the translated position
+      const rect = this.el.getBoundingClientRect();
+      this._x = rect.left;
+      this._y = rect.top;
+      this.el.style.left = this._x + 'px';
+      this.el.style.top = this._y + 'px';
+      this.el.style.transform = 'translate(0,0)';
+      this.el.style.boxShadow = `0 4px 24px ${this._hexToRgba(this.color, 0.35)}, inset 0 1px 0 rgba(255,255,255,0.12)`;
+      this.el.addEventListener('animationend', () => {
+        this.el.classList.remove('dropping');
+      }, { once: true });
+    }
+
+    destroy() { this.el.remove(); }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 6. VIRTUAL KEYBOARD
+  // ═══════════════════════════════════════════════════════════════════════════
+  class VirtualKeyboard {
+    constructor(bus) {
+      this.bus = bus;
+      this.visible = false;
+      this._text = '';
+      this._dragging = false;
+      this._dragOffX = 0;
+      this._dragOffY = 0;
+      this._fistTimer = null;
+      this._peaceTimer = null;
+      this._dwellKey = null;
+      this._dwellStart = 0;
+      this._dwellCooldowns = {};
+      this._activeDwellEl = null;
+      this._dwellRafId = null;
+      this._physicalKeyHandler = this._onPhysicalKey.bind(this);
+
+      this._el = null;
+      this._outputEl = null;
+      this._outputTextEl = null;
+      this._build();
+      this._bindPhysical();
+    }
+
+    _build() {
+      const scene = document.getElementById('scene-layer');
+
+      const kb = document.createElement('div');
+      kb.id = 'virtual-keyboard';
+      kb.style.display = 'none';
+      this._el = kb;
+
+      // Handle
+      const handle = document.createElement('div');
+      handle.id = 'kb-handle';
+      handle.innerHTML = `<span class="kb-grip">⠿</span><span class="kb-title">GESTURE-KB v1.0</span><div id="kb-close">✕</div>`;
+      kb.appendChild(handle);
+
+      // Output
+      const output = document.createElement('div');
+      output.id = 'kb-output';
+      const outputText = document.createElement('span');
+      outputText.id = 'kb-output-text';
+      const cursor = document.createElement('span');
+      cursor.id = 'kb-cursor';
+      output.appendChild(outputText);
+      output.appendChild(cursor);
+      kb.appendChild(output);
+      this._outputEl = output;
+      this._outputTextEl = outputText;
+
+      // Rows
+      const rows = document.createElement('div');
+      rows.id = 'kb-rows';
+      kb.appendChild(rows);
+
+      const layout = [
+        ['`','1','2','3','4','5','6','7','8','9','0','-','=','⌫'],
+        ['Tab','Q','W','E','R','T','Y','U','I','O','P','[',']','\\'],
+        ['Caps','A','S','D','F','G','H','J','K','L',';',"'",'↵'],
+        ['Shift','Z','X','C','V','B','N','M',',','.','/','Shift'],
+        ['Ctrl','⌘','Space','Alt','▶'],
+      ];
+      const modifiers = new Set(['⌫','Tab','Caps','↵','Shift','Ctrl','⌘','Alt','▶','Space']);
+      const wideKeys = { '⌫':60, 'Tab':60, 'Caps':70, '↵':70, 'Shift':80, 'Ctrl':50, '⌘':50, 'Alt':50, '▶':50, 'Space':240 };
+
+      for (const row of layout) {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'kb-row';
+        for (const key of row) {
+          const btn = document.createElement('button');
+          btn.className = 'kb-key' + (modifiers.has(key) ? ' modifier' : '');
+          btn.textContent = key;
+          btn.dataset.key = key;
+          if (key === 'Space') btn.classList.add('space');
+          if (wideKeys[key]) btn.style.minWidth = wideKeys[key] + 'px';
+          // Dwell fill overlay
+          const fill = document.createElement('div');
+          fill.className = 'dwell-fill';
+          btn.appendChild(fill);
+          btn.addEventListener('click', () => this._pressKey(key));
+          rowEl.appendChild(btn);
+        }
+        rows.appendChild(rowEl);
+      }
+
+      scene.appendChild(kb);
+
+      // Close button
+      kb.querySelector('#kb-close').addEventListener('click', () => this.dismiss());
+
+      // Drag handle mouse/touch
+      handle.addEventListener('mousedown', e => this._startMouseDrag(e));
+      document.addEventListener('mousemove', e => this._onMouseDrag(e));
+      document.addEventListener('mouseup', () => this._endMouseDrag());
+    }
+
+    _startMouseDrag(e) {
+      if (!this.visible) return;
+      this._dragging = true;
+      const rect = this._el.getBoundingClientRect();
+      this._dragOffX = e.clientX - rect.left;
+      this._dragOffY = e.clientY - rect.top;
+    }
+    _onMouseDrag(e) {
+      if (!this._dragging) return;
+      this._moveTo(e.clientX - this._dragOffX, e.clientY - this._dragOffY);
+    }
+    _endMouseDrag() { this._dragging = false; }
+
+    _moveTo(x, y) {
+      const w = this._el.offsetWidth;
+      const h = this._el.offsetHeight;
+      const cx = Math.max(0, Math.min(window.innerWidth - w, x));
+      const cy = Math.max(0, Math.min(window.innerHeight - h, y));
+      this._el.style.left = cx + 'px';
+      this._el.style.top = cy + 'px';
+    }
+
+    spawn(screenX, screenY) {
+      if (this.visible) return;
+      this.visible = true;
+      this._el.style.display = 'flex';
+      // Center on spawn point
+      const w = 720;
+      const h = 280;
+      const x = Math.max(0, Math.min(window.innerWidth - w, screenX - w / 2));
+      const y = Math.max(0, Math.min(window.innerHeight - h, screenY - h / 2));
+      this._el.style.left = x + 'px';
+      this._el.style.top = y + 'px';
+      this._el.classList.remove('dismissing');
+      this._el.classList.add('spawning');
+      this._el.addEventListener('animationend', () => {
+        this._el.classList.remove('spawning');
+      }, { once: true });
+      document.getElementById('hud-kb').textContent = 'KB: ON';
+    }
+
+    dismiss() {
+      if (!this.visible) return;
+      this.visible = false;
+      this._el.classList.remove('spawning');
+      this._el.classList.add('dismissing');
+      this._el.addEventListener('animationend', () => {
+        this._el.classList.remove('dismissing');
+        this._el.style.display = 'none';
+      }, { once: true });
+      document.getElementById('hud-kb').textContent = 'KB: OFF';
+      this._cancelDwell();
+    }
+
+    _pressKey(key) {
+      switch (key) {
+        case '⌫': this._text = this._text.slice(0, -1); break;
+        case '↵': this._text += '\n'; break;
+        case 'Tab': this._text += '\t'; break;
+        case 'Space': this._text += ' '; break;
+        case 'Caps': case 'Shift': case 'Ctrl': case '⌘': case 'Alt': case '▶': break;
+        default: this._text += key;
+      }
+      this._updateOutput();
+      // Flash
+      const btn = this._el.querySelector(`[data-key="${CSS.escape(key)}"]`);
+      if (btn) {
+        btn.classList.add('key-flash');
+        setTimeout(() => btn.classList.remove('key-flash'), 150);
+      }
+    }
+
+    _updateOutput() {
+      this._outputTextEl.textContent = this._text;
+    }
+
+    _bindPhysical() {
+      document.addEventListener('keydown', this._physicalKeyHandler);
+    }
+
+    _onPhysicalKey(e) {
+      if (!this.visible) return;
+      if (e.key === 'Backspace') { this._text = this._text.slice(0,-1); this._updateOutput(); return; }
+      if (e.key === 'Enter') { this._text += '\n'; this._updateOutput(); return; }
+      if (e.key.length === 1) { this._text += e.key; this._updateOutput(); }
+    }
+
+    // ── Gesture dwell input ──────────────────────────────────────────────────
+    updateFingerPos(screenX, screenY) {
+      if (!this.visible) return;
+      const now = Date.now();
+      // Find which key the finger is near
+      const keys = this._el.querySelectorAll('.kb-key');
+      let found = null;
+      for (const btn of keys) {
+        const r = btn.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        if (Math.hypot(screenX - cx, screenY - cy) < 20 + r.width / 2) {
+          found = btn;
+          break;
+        }
+      }
+
+      if (found) {
+        const key = found.dataset.key;
+        const cooldownUntil = this._dwellCooldowns[key] || 0;
+        if (now < cooldownUntil) { this._cancelDwell(); return; }
+
+        if (this._dwellKey !== key) {
+          this._cancelDwell();
+          this._dwellKey = key;
+          this._dwellStart = now;
+          this._activeDwellEl = found;
+          found.classList.add('dwell-active');
+          this._animateDwell(found);
+        } else {
+          // Check if dwell complete
+          const elapsed = now - this._dwellStart;
+          if (elapsed >= CONFIG.DWELL_TIME_MS) {
+            this._pressKey(key);
+            this._dwellCooldowns[key] = now + CONFIG.DWELL_COOLDOWN_MS;
+            this._cancelDwell();
+          }
+        }
+      } else {
+        this._cancelDwell();
+      }
+    }
+
+    _animateDwell(btn) {
+      const fill = btn.querySelector('.dwell-fill');
+      if (!fill) return;
+      const start = this._dwellStart;
+      const animate = () => {
+        if (this._dwellKey !== btn.dataset.key) return;
+        const pct = Math.min(100, ((Date.now() - start) / CONFIG.DWELL_TIME_MS) * 100);
+        fill.style.setProperty('--dwell-pct', pct + '%');
+        if (pct < 100) this._dwellRafId = requestAnimationFrame(animate);
+      };
+      this._dwellRafId = requestAnimationFrame(animate);
+    }
+
+    _cancelDwell() {
+      if (this._activeDwellEl) {
+        this._activeDwellEl.classList.remove('dwell-active');
+        const fill = this._activeDwellEl.querySelector('.dwell-fill');
+        if (fill) fill.style.setProperty('--dwell-pct', '0%');
+        this._activeDwellEl = null;
+      }
+      if (this._dwellRafId) { cancelAnimationFrame(this._dwellRafId); this._dwellRafId = null; }
+      this._dwellKey = null;
+    }
+
+    // ── Gesture drag ─────────────────────────────────────────────────────────
+    startGestureDrag(screenX, screenY) {
+      if (!this.visible) return;
+      const rect = this._el.getBoundingClientRect();
+      const handleRect = this._el.querySelector('#kb-handle').getBoundingClientRect();
+      if (screenX >= handleRect.left && screenX <= handleRect.right &&
+          screenY >= handleRect.top && screenY <= handleRect.bottom) {
+        this._dragging = true;
+        this._dragOffX = screenX - rect.left;
+        this._dragOffY = screenY - rect.top;
+      }
+    }
+
+    updateGestureDrag(screenX, screenY) {
+      if (!this._dragging || !this.visible) return;
+      this._moveTo(screenX - this._dragOffX, screenY - this._dragOffY);
+    }
+
+    endGestureDrag() { this._dragging = false; }
+
+    get rect() { return this._el.getBoundingClientRect(); }
+
+    // ── Fist / peace dismiss ─────────────────────────────────────────────────
+    checkFistDismiss(gesture, palmCenter, canvasW, canvasH) {
+      if (!this.visible) return;
+      const screenX = (1 - palmCenter.x) * canvasW;
+      const screenY = palmCenter.y * canvasH;
+      const r = this.rect;
+      const inside = screenX >= r.left && screenX <= r.right && screenY >= r.top && screenY <= r.bottom;
+
+      if (gesture === GESTURE.FIST && inside) {
+        if (!this._fistTimer) this._fistTimer = setTimeout(() => { this.dismiss(); this._fistTimer = null; }, CONFIG.FIST_DISMISS_MS);
+      } else {
+        if (this._fistTimer) { clearTimeout(this._fistTimer); this._fistTimer = null; }
+      }
+    }
+
+    checkPeaceDismiss(gesture) {
+      if (!this.visible) return;
+      if (gesture === GESTURE.PEACE_TILT) {
+        if (!this._peaceTimer) this._peaceTimer = setTimeout(() => { this.dismiss(); this._peaceTimer = null; }, CONFIG.PEACE_DISMISS_MS);
+      } else {
+        if (this._peaceTimer) { clearTimeout(this._peaceTimer); this._peaceTimer = null; }
+      }
+    }
+
+    destroy() {
+      document.removeEventListener('keydown', this._physicalKeyHandler);
+      document.removeEventListener('mousemove', this._onMouseDrag.bind(this));
+      document.removeEventListener('mouseup', this._endMouseDrag.bind(this));
+      if (this._fistTimer) clearTimeout(this._fistTimer);
+      if (this._peaceTimer) clearTimeout(this._peaceTimer);
+      this._cancelDwell();
+      if (this._el) this._el.remove();
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 7. SCENE MANAGER
+  // ═══════════════════════════════════════════════════════════════════════════
+  class SceneManager {
+    constructor(bus) {
+      this.bus = bus;
+      this.objects = [];
+      this.keyboard = new VirtualKeyboard(bus);
+      this._grabbedObjects = new Map(); // handIdx → SceneObject
+      this._prevGestures = {};
+      this._handleGestureFrame = this._handleGestureFrame.bind(this);
+      this._handleKeyboardSpawn = this._handleKeyboardSpawn.bind(this);
+      bus.on('gesture_frame', this._handleGestureFrame);
+      bus.on('keyboard:spawn', this._handleKeyboardSpawn);
+    }
+
+    spawnObjects() {
+      const scene = document.getElementById('scene-layer');
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const specs = [
+        { pctX: 0.15, pctY: 0.20, size: 90,  color: '#00FFD1', symbol: '⬡' },
+        { pctX: 0.80, pctY: 0.15, size: 80,  color: '#FF4D6D', symbol: '◈' },
+        { pctX: 0.10, pctY: 0.70, size: 110, color: '#FFD166', symbol: '⬠' },
+        { pctX: 0.75, pctY: 0.65, size: 100, color: '#4ECDC4', symbol: '◉' },
+        { pctX: 0.45, pctY: 0.40, size: 120, color: '#A78BFA', symbol: '⬟' },
+      ];
+      for (let i = 0; i < specs.length; i++) {
+        const s = specs[i];
+        const obj = new SceneObject({
+          id: i,
+          x: s.pctX * W - s.size / 2,
+          y: s.pctY * H - s.size / 2,
+          size: s.size,
+          color: s.color,
+          symbol: s.symbol,
+          scene,
+        });
+        this.objects.push(obj);
+      }
+    }
+
+    _handleKeyboardSpawn({ x, y }) {
+      this.keyboard.spawn(x, y);
+    }
+
+    _handleGestureFrame({ gestures }) {
+      const canvas = document.getElementById('overlay-canvas');
+      const W = canvas.width || window.innerWidth;
+      const H = canvas.height || window.innerHeight;
+
+      for (let i = 0; i < gestures.length; i++) {
+        const { gesture, landmarks, palmCenter } = gestures[i];
+        const screenX = (1 - palmCenter.x) * W;
+        const screenY = palmCenter.y * H;
+        const prevGesture = this._prevGestures[i];
+
+        // ── Keyboard dismiss checks ──────────────────────────────────────────
+        this.keyboard.checkFistDismiss(gesture, palmCenter, W, H);
+        this.keyboard.checkPeaceDismiss(gesture);
+
+        // ── Object interaction ───────────────────────────────────────────────
+        if (gesture === GESTURE.PINCH) {
+          if (prevGesture !== GESTURE.PINCH) {
+            // New pinch — try to grab an object or start keyboard drag
+            let grabbed = false;
+            for (const obj of this.objects) {
+              if (obj.grabbed) continue;
+              const r = obj.rect;
+              if (screenX >= r.left - 20 && screenX <= r.right + 20 &&
+                  screenY >= r.top - 20 && screenY <= r.bottom + 20) {
+                obj.grab(screenX, screenY);
+                this._grabbedObjects.set(i, obj);
+                grabbed = true;
+                break;
+              }
+            }
+            if (!grabbed) {
+              this.keyboard.startGestureDrag(screenX, screenY);
+            }
+          } else {
+            // Continue drag
+            const obj = this._grabbedObjects.get(i);
+            if (obj) {
+              obj.moveTo(screenX, screenY);
+            } else {
+              this.keyboard.updateGestureDrag(screenX, screenY);
+            }
+          }
+        } else {
+          // Release
+          if (prevGesture === GESTURE.PINCH) {
+            const obj = this._grabbedObjects.get(i);
+            if (obj) { obj.release(); this._grabbedObjects.delete(i); }
+            this.keyboard.endGestureDrag();
+          }
+        }
+
+        // ── Grabbable highlight ──────────────────────────────────────────────
+        if (gesture !== GESTURE.PINCH) {
+          for (const obj of this.objects) {
+            if (obj.grabbed) continue;
+            const r = obj.rect;
+            const near = screenX >= r.left - CONFIG.GRAB_PROXIMITY_PX && screenX <= r.right + CONFIG.GRAB_PROXIMITY_PX &&
+                         screenY >= r.top - CONFIG.GRAB_PROXIMITY_PX && screenY <= r.bottom + CONFIG.GRAB_PROXIMITY_PX;
+            obj.setGrabbable(near);
+          }
+        }
+
+        // ── Keyboard dwell typing ────────────────────────────────────────────
+        if (landmarks && landmarks[LM.INDEX_TIP]) {
+          const tipX = (1 - landmarks[LM.INDEX_TIP].x) * W;
+          const tipY = landmarks[LM.INDEX_TIP].y * H;
+          this.keyboard.updateFingerPos(tipX, tipY);
+        }
+
+        this._prevGestures[i] = gesture;
+      }
+
+      // Release all grabbed objects if hand disappears
+      for (const [idx, obj] of this._grabbedObjects) {
+        if (idx >= gestures.length) {
+          obj.release();
+          this._grabbedObjects.delete(idx);
+        }
+      }
+    }
+
+    destroy() {
+      this.bus.off('gesture_frame', this._handleGestureFrame);
+      this.bus.off('keyboard:spawn', this._handleKeyboardSpawn);
+      for (const obj of this.objects) obj.destroy();
+      this.keyboard.destroy();
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 8. VISUAL FEEDBACK (CANVAS DRAWING)
+  // ═══════════════════════════════════════════════════════════════════════════
+  class VisualFeedback {
+    constructor(bus) {
+      this.bus = bus;
+      this.canvas = document.getElementById('overlay-canvas');
+      this.ctx = this.canvas.getContext('2d');
+      this._fps = 0;
+      this._frameCount = 0;
+      this._lastFpsTime = Date.now();
+      this._lastGestures = [];
+      this._cPath = [];
+      this._cRecording = false;
+      this._handleGestureFrame = this._handleGestureFrame.bind(this);
+      bus.on('gesture_frame', this._handleGestureFrame);
+    }
+
+    _handleGestureFrame({ gestures, cPath, cRecording }) {
+      this._lastGestures = gestures;
+      this._cPath = cPath || [];
+      this._cRecording = cRecording || false;
+      this._draw();
+      this._updateHUD();
+    }
+
+    _draw() {
+      const ctx = this.ctx;
+      const W = this.canvas.width;
+      const H = this.canvas.height;
+      ctx.clearRect(0, 0, W, H);
+
+      // Draw each hand
+      for (const { gesture, landmarks } of this._lastGestures) {
+        if (!landmarks || landmarks.length < 21) continue;
+        this._drawSkeleton(landmarks, gesture, W, H);
+      }
+
+      // Draw C-shape path trail
+      if (this._cRecording && this._cPath.length > 1) {
+        this._drawCPath(W, H);
+      }
+
+      // FPS
+      this._frameCount++;
+      const now = Date.now();
+      if (now - this._lastFpsTime >= 1000) {
+        this._fps = this._frameCount;
+        this._frameCount = 0;
+        this._lastFpsTime = now;
+      }
+    }
+
+    _drawSkeleton(lm, gesture, W, H) {
+      const ctx = this.ctx;
+      // Convert normalized to canvas coords (already mirrored via CSS, so draw normally)
+      const px = (l) => ({ x: l.x * W, y: l.y * H });
+
+      // Draw connections
+      ctx.strokeStyle = 'rgba(0, 255, 209, 0.5)';
+      ctx.lineWidth = 1.5;
+      for (const [a, b] of HAND_CONNECTIONS) {
+        const pa = px(lm[a]);
+        const pb = px(lm[b]);
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      }
+
+      // Draw landmark points
+      for (const l of lm) {
+        const p = px(l);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#00FFD1';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Palm center circle with gesture color
+      const palmColor = this._gestureColor(gesture);
+      const palm = px(lm[LM.PALM_CENTER]);
+      ctx.beginPath();
+      ctx.arc(palm.x, palm.y, 10, 0, Math.PI * 2);
+      ctx.strokeStyle = palmColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Pulsing glow for TWO_UP
+      if (gesture === GESTURE.TWO_UP) {
+        ctx.beginPath();
+        ctx.arc(palm.x, palm.y, 14 + Math.sin(Date.now() / 200) * 3, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(0,255,209,0.3)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
+
+    _gestureColor(gesture) {
+      switch (gesture) {
+        case GESTURE.PINCH: return '#FFD166';
+        case GESTURE.TWO_UP: return '#00FFD1';
+        case GESTURE.FIST: return '#FF4D6D';
+        case GESTURE.OPEN_PALM: return '#4ECDC4';
+        default: return 'rgba(150,150,150,0.5)';
+      }
+    }
+
+    _drawCPath(W, H) {
+      const ctx = this.ctx;
+      const path = this._cPath;
+      if (path.length < 2) return;
+
+      // Wide glow pass
+      ctx.beginPath();
+      ctx.moveTo(path[0].x * W, path[0].y * H);
+      for (let i = 1; i < path.length; i++) {
+        ctx.lineTo(path[i].x * W, path[i].y * H);
+      }
+      ctx.strokeStyle = 'rgba(0,255,209,0.1)';
+      ctx.lineWidth = 8;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.stroke();
+
+      // Narrow bright pass with gradient opacity
+      for (let i = 1; i < path.length; i++) {
+        const t = i / (path.length - 1);
+        const alpha = 0.15 + t * 0.75;
+        ctx.beginPath();
+        ctx.moveTo(path[i-1].x * W, path[i-1].y * H);
+        ctx.lineTo(path[i].x * W, path[i].y * H);
+        ctx.strokeStyle = `rgba(0,255,209,${alpha})`;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
+    _updateHUD() {
+      const gestureEl = document.getElementById('hud-gesture');
+      const fpsEl = document.getElementById('hud-fps');
+      if (this._lastGestures.length > 0) {
+        gestureEl.textContent = 'GESTURE: ' + this._lastGestures.map(g => g.gesture).join(' | ');
+      } else {
+        gestureEl.textContent = 'GESTURE: —';
+      }
+      fpsEl.textContent = 'FPS: ' + this._fps;
+    }
+
+    destroy() {
+      this.bus.off('gesture_frame', this._handleGestureFrame);
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 9. APP INIT
+  // ═══════════════════════════════════════════════════════════════════════════
+  async function main() {
+    // Browser compatibility check
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showError('Your browser does not support WebRTC camera access. Please use Chrome, Edge, or Firefox.');
+      return;
+    }
+    if (!window.requestAnimationFrame) {
+      showError('Your browser does not support requestAnimationFrame. Please update your browser.');
+      return;
+    }
+
+    const startBtn = document.getElementById('start-btn');
+    const permScreen = document.getElementById('permission-screen');
+    const loadingOverlay = document.getElementById('loading-overlay');
+    const loadingText = document.getElementById('loading-text');
+    const appEl = document.getElementById('app');
+    const retryBtn = document.getElementById('retry-btn');
+
+    // Hide loading initially
+    loadingOverlay.classList.add('hidden');
+
+    startBtn.addEventListener('click', async () => {
+      permScreen.classList.add('hidden');
+      loadingOverlay.classList.remove('hidden');
+      loadingText.textContent = 'REQUESTING CAMERA…';
+      await startApp();
+    });
+
+    retryBtn.addEventListener('click', () => {
+      document.getElementById('error-screen').classList.remove('visible');
+      permScreen.classList.remove('hidden');
+      loadingOverlay.classList.add('hidden');
+    });
+
+    async function startApp() {
+      try {
+        const bus = new GestureEventBus();
+
+        // Init hand tracker
+        const tracker = new HandTracker(bus);
+        loadingText.textContent = 'STARTING CAMERA…';
+        await tracker.startCamera();
+
+        loadingText.textContent = 'LOADING MEDIAPIPE MODEL…';
+        await tracker.init();
+
+        // Init engine + scene
+        const engine = new GestureEngine(bus);
+        const scene = new SceneManager(bus);
+        const feedback = new VisualFeedback(bus);
+
+        // Resize canvas on window resize
+        const resizeCanvas = () => {
+          const canvas = document.getElementById('overlay-canvas');
+          const video = document.getElementById('camera-feed');
+          canvas.width = video.videoWidth || window.innerWidth;
+          canvas.height = video.videoHeight || window.innerHeight;
+        };
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Spawn objects
+        scene.spawnObjects();
+
+        // Show app
+        loadingOverlay.classList.add('hidden');
+        appEl.classList.add('visible');
+
+        // Start tracking
+        tracker.start();
+
+        // Onboarding tooltip
+        const onboarding = document.getElementById('onboarding');
+        setTimeout(() => { onboarding.classList.add('hidden'); }, CONFIG.ONBOARDING_DURATION_MS);
+
+        // Store for potential cleanup
+        window._gestureApp = { bus, tracker, engine, scene, feedback };
+
+      } catch (err) {
+        loadingOverlay.classList.add('hidden');
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          showError('Camera access required. Please enable camera permissions in your browser settings and reload the page.');
+        } else if (err.message && err.message.includes('model')) {
+          showError('Model loading failed — check your internet connection and try again.\n\n' + err.message);
+        } else {
+          showError('Initialization failed: ' + (err.message || err));
+        }
+      }
+    }
+  }
+
+  function showError(msg) {
+    const screen = document.getElementById('error-screen');
+    document.getElementById('error-msg').textContent = msg;
+    screen.classList.add('visible');
+  }
+
+  document.addEventListener('DOMContentLoaded', main);
+  </script>
+</body>
+</html>
