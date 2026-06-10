@@ -1,0 +1,298 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ============================================================
+   LOTIUS DESIGN SYSTEM
+   Philosophy: Post-Minimalist Brutalism meets Haute Couture
+   - Radical whitespace as luxury signal
+   - Bodoni Moda as sole display typeface
+   - Monochromatic: pure white, pure black, bone accent
+   - Asymmetric editorial tension
+   ============================================================ */
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+:root {
+  --radius: 0;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.08 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.08 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.08 0 0);
+  --primary: oklch(0.08 0 0);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.96 0.003 60);
+  --secondary-foreground: oklch(0.08 0 0);
+  --muted: oklch(0.96 0.003 60);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.96 0.003 60);
+  --accent-foreground: oklch(0.08 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.88 0 0);
+  --input: oklch(0.88 0 0);
+  --ring: oklch(0.08 0 0);
+
+  /* Lotius custom tokens */
+  --font-display: 'Bodoni Moda', serif;
+  --font-body: 'Cormorant Garamond', serif;
+  --bone: oklch(0.96 0.008 65);
+  --bone-dark: oklch(0.92 0.01 65);
+  --ghost: oklch(0.08 0 0 / 0.07);
+  --subtle: oklch(0.08 0 0 / 0.22);
+  --ease-luxury: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-luxury: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body);
+    font-weight: 300;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href] {
+    @apply cursor-pointer;
+  }
+
+  ::selection {
+    background: oklch(0.08 0 0);
+    color: oklch(1 0 0);
+  }
+}
+
+@layer components {
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+
+  .flex {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  @media (min-width: 640px) {
+    .container {
+      padding-left: 2rem;
+      padding-right: 2rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .container {
+      padding-left: 3rem;
+      padding-right: 3rem;
+      max-width: 1440px;
+    }
+  }
+
+  /* Lotius typography utilities */
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-body {
+    font-family: var(--font-body);
+  }
+
+  .label-caps {
+    font-family: var(--font-display);
+    font-size: 10px;
+    letter-spacing: 0.42em;
+    text-transform: uppercase;
+    font-weight: 400;
+  }
+
+  .label-caps-sm {
+    font-family: var(--font-display);
+    font-size: 9px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    font-weight: 400;
+  }
+
+  /* Hairline divider */
+  .hairline {
+    border: none;
+    border-top: 0.5px solid oklch(0.08 0 0 / 0.2);
+  }
+
+  /* Lotius button — minimal border style */
+  .btn-lotius {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-display);
+    font-size: 10px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    font-weight: 400;
+    border: 0.5px solid oklch(0.08 0 0);
+    padding: 0.75rem 1.5rem;
+    background: transparent;
+    color: oklch(0.08 0 0);
+    transition: background 200ms var(--ease-luxury), color 200ms var(--ease-luxury);
+  }
+
+  .btn-lotius:hover {
+    background: oklch(0.08 0 0);
+    color: oklch(1 0 0);
+  }
+
+  .btn-lotius:active {
+    transform: scale(0.97);
+  }
+
+  .btn-lotius-inv {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-display);
+    font-size: 10px;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    font-weight: 400;
+    border: 0.5px solid oklch(1 0 0);
+    padding: 0.75rem 1.5rem;
+    background: transparent;
+    color: oklch(1 0 0);
+    transition: background 200ms var(--ease-luxury), color 200ms var(--ease-luxury);
+  }
+
+  .btn-lotius-inv:hover {
+    background: oklch(1 0 0);
+    color: oklch(0.08 0 0);
+  }
+
+  .btn-lotius-inv:active {
+    transform: scale(0.97);
+  }
+
+  /* Portrait card */
+  .portrait-card {
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .portrait-card img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 600ms var(--ease-luxury);
+  }
+
+  .portrait-card:hover img {
+    transform: scale(1.04);
+  }
+
+  /* Scroll reveal animation */
+  .reveal {
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity 600ms var(--ease-luxury), transform 600ms var(--ease-luxury);
+  }
+
+  .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Nav overlay */
+  .nav-overlay {
+    position: fixed;
+    inset: 0;
+    background: oklch(1 0 0);
+    z-index: 100;
+    transform: translateX(-100%);
+    transition: transform 400ms var(--ease-luxury);
+  }
+
+  .nav-overlay.open {
+    transform: translateX(0);
+  }
+
+  /* Loading screen */
+  .loading-screen {
+    position: fixed;
+    inset: 0;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    z-index: 9999;
+    transition: opacity 600ms var(--ease-luxury);
+  }
+
+  .loading-screen.fade-out {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Page transition */
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.page-enter {
+  animation: pageIn 600ms var(--ease-luxury) both;
+}
+
+/* Stagger children */
+@keyframes staggerIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
